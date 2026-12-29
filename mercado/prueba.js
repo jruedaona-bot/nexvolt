@@ -5,11 +5,11 @@ let E = { saldo: 1000, mias: [], puesta: null, bj: null, pen: null, reg: null },
 try { E = { ...E, ...JSON.parse(localStorage.getItem('nvx-prueba')) } } catch { /* sin memoria: se empieza de cero */ }
 const guardar = () => { try { localStorage.setItem('nvx-prueba', JSON.stringify(E)) } catch { /* igual */ } }
 const cobrar = n => { if (E.saldo < n) throw Error('No tienes suficientes Voltios.'); E.saldo -= n }
-const apostar = n => { if (!(n >= 10 && n <= 1000)) throw Error('Apuesta entre 10 y 1000 Voltios.'); cobrar(n) }
+const apostar = n => { if (!(n >= 10 && n <= 1000000)) throw Error('Apuesta 10 Voltios como mínimo.'); cobrar(n) }
 const pts = m => { let s = 0, a = 0; for (const c of m) { const v = c.slice(0, -1); if (v === 'A') { a = 1; s++ } else s += /^(10|J|Q|K)$/.test(v) ? 10 : +v } return a && s + 10 <= 21 ? s + 10 : s }
-const suelo = x => Math.min(50000, Math.floor(x + 1e-6))
-const valePen = (a, g) => g < 1 ? 0 : suelo(a * .97 * 1.5 ** g)
-const valeReg = (a, m, k) => { if (k < 1) return 0; let v = a * .97; for (let i = 0; i < k; i++) v *= (25 - i) / (25 - m - i); return suelo(v) }
+const tope = a => Math.max(50000, a * 50), suelo = (x, a) => Math.min(tope(a), Math.floor(x + 1e-6))
+const valePen = (a, g) => g < 1 ? 0 : suelo(a * .97 * 1.5 ** g, a)
+const valeReg = (a, m, k) => { if (k < 1) return 0; let v = a * .97; for (let i = 0; i < k; i++) v *= (25 - i) / (25 - m - i); return suelo(v, a) }
 const mezclar = z => { for (let i = z.length - 1; i; i--) { const j = az(i + 1); [z[i], z[j]] = [z[j], z[i]] } return z }
 const F = {
   tienda: () => ({ ...base, invitado: true, saldo: E.saldo, puesta: E.puesta, vales: [], auras: base.auras.map(a => ({ ...a, tengo: E.mias.includes(a.id) })) }),
@@ -46,16 +46,16 @@ const F = {
     let r = E.reg, fin = null, premio = 0
     if (a === 'empezar') { apostar(p_apuesta); r = E.reg = { apuesta: p_apuesta, abiertas: [], rivales: mezclar([...Array(25).keys()]).slice(0, p_rivales) } } else if (!r) return null
     else if (a === 'pisar') { if (r.rivales.includes(p_casilla)) fin = 'quitado'; else r.abiertas.push(p_casilla) } else if (a === 'cobrar') { if (!r.abiertas.length) throw Error('Regatea al menos una vez para cobrar.'); fin = 'cobrado' }
-    const m = r.rivales.length, k = r.abiertas.length, vale = valeReg(r.apuesta, m, k); if (!fin && (k === 25 - m || vale === 50000)) fin = 'cobrado'
+    const m = r.rivales.length, k = r.abiertas.length, vale = valeReg(r.apuesta, m, k); if (!fin && (k === 25 - m || vale === tope(r.apuesta))) fin = 'cobrado'
     if (fin) { premio = fin === 'cobrado' ? vale : 0; E.saldo += premio; E.reg = null }
     return { apuesta: r.apuesta, cuantos: m, abiertas: r.abiertas, rivales: fin && r.rivales, casilla: p_casilla, fin, premio, saldo: E.saldo, vale, siguiente: k < 25 - m ? valeReg(r.apuesta, m, k + 1) : null }
   },
   tragaperras({ p_apuesta }) {
     apostar(p_apuesta); const s = [0, 0, 0].map(() => { const k = az(32); return k < 10 ? 'balon' : k < 18 ? 'bota' : k < 24 ? 'guante' : k < 28 ? 'copa' : k < 31 ? 'corona' : 'rayo' })
-    const por = s[0] === s[1] && s[1] === s[2] ? { balon: 5, bota: 10, guante: 20, copa: 50, corona: 100, rayo: 1000 }[s[0]] : s.filter(x => x === 'balon').length === 2 ? 1.5 : 0, premio = suelo(p_apuesta * por)
+    const por = s[0] === s[1] && s[1] === s[2] ? { balon: 5, bota: 10, guante: 20, copa: 50, corona: 100, rayo: 1000 }[s[0]] : s.filter(x => x === 'balon').length === 2 ? 1.5 : 0, premio = suelo(p_apuesta * por, p_apuesta)
     E.saldo += premio; return { rodillos: s, apuesta: p_apuesta, premio, por, saldo: E.saldo }
   },
-  plinko({ p_apuesta }) { apostar(p_apuesta); const camino = Array.from({ length: 8 }, () => az(2)), hueco = camino.reduce((a, b) => a + b), por = [13, 3, 1.3, .7, .3, .7, 1.3, 3, 13][hueco], premio = suelo(p_apuesta * por); E.saldo += premio; return { camino, hueco, apuesta: p_apuesta, premio, por, saldo: E.saldo } },
+  plinko({ p_apuesta }) { apostar(p_apuesta); const camino = Array.from({ length: 8 }, () => az(2)), hueco = camino.reduce((a, b) => a + b), por = [13, 3, 1.3, .7, .3, .7, 1.3, 3, 13][hueco], premio = suelo(p_apuesta * por, p_apuesta); E.saldo += premio; return { camino, hueco, apuesta: p_apuesta, premio, por, saldo: E.saldo } },
 }
 /** Devuelve la respuesta de prueba, o undefined si esa consulta es de la base de verdad. */
 export async function probar(f, a, real) {

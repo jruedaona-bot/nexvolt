@@ -32,7 +32,7 @@ export function crearJuegos({ $, $$, num, pedir, hacer, espera, quieto, ponSaldo
     const viva = pen && !pen.fin, a = viva ? pen.apuesta : apuestas.penaltis, g = pen?.goles ?? 0
     $('.nvx-penal').classList.toggle('viva', !!viva)
     const desde = Math.max(1, Math.min(6, g))
-    $('.nvx-escalera').innerHTML = [0, 1, 2, 3, 4].map(i => desde + i).map(n => `<li class="${n <= g ? 'hecho' : ''} ${viva && n === g + 1 ? 'toca' : ''}"><small>${n} ${n === 1 ? 'gol' : 'goles'}</small><b>${num(Math.min(50000, Math.floor(a * .97 * 1.5 ** n + 1e-6)))}</b></li>`).join('')
+    $('.nvx-escalera').innerHTML = [0, 1, 2, 3, 4].map(i => desde + i).map(n => `<li class="${n <= g ? 'hecho' : ''} ${viva && n === g + 1 ? 'toca' : ''}"><small>${n} ${n === 1 ? 'gol' : 'goles'}</small><b>${num(Math.min(Math.max(50000, a * 50), Math.floor(a * .97 * 1.5 ** n + 1e-6)))}</b></li>`).join('')
     if (viva) { dicho(g ? `<b>${g} ${g === 1 ? 'gol' : 'goles'}</b> Llevas ${num(pen.vale)} V` : '¿A qué lado la tiras?'); pon('penaltis', `${bolsa()}<div class="nvx-fila tres">${LADOS.map((l, i) => `<button class="nvx-b oro" data-a="tirar" data-l="${i}">${l}</button>`).join('')}</div>${g ? `<button class="nvx-b nvx-cobrar" data-a="pen-cobrar">Cobrar ${num(pen.vale)} V</button>` : ''}`) }
     else { if (!pen) dicho('Elige tu apuesta y empieza la tanda.'); pon('penaltis', barra('penaltis', pen ? 'Otra tanda' : 'Empezar', 'pen-empezar')) }
   }
@@ -68,7 +68,7 @@ export function crearJuegos({ $, $$, num, pedir, hacer, espera, quieto, ponSaldo
   let reg, defensas = 3
   const cono = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="10" r="6.500" fill="#c08458"/><path d="M13.500 10a6.500 6.500 0 0 1 13 0Q20 5 13.500 10z" fill="#1a120e"/><path d="M10 19q10-5 20 0l-2 12H12z" fill="#d3182f"/><path d="M15 31v7M25 31v7" stroke="#fff" stroke-width="5"/></svg>', bola = `<svg viewBox="-17 -17 34 34" aria-hidden="true">${balon}</svg>`
   function pintaRegates() {
-    caja().innerHTML = `<section class="nvx-reg"><p class="nvx-voz" aria-live="polite"></p><div class="nvx-casillas">${Array.from({ length: 25 }, (_, i) => `<button data-a="pisar" data-c="${i}" aria-label="Casilla ${i + 1}"></button>`).join('')}</div></section><div class="nvx-barra"></div><p class="nvx-nota">Hay defensas escondidos. Cada casilla libre sube el premio; si pisas un defensa pierdes la apuesta. Cuantos más defensas, más sube. Premio máximo: 50.000 V.</p>`
+    caja().innerHTML = `<section class="nvx-reg"><p class="nvx-voz" aria-live="polite"></p><div class="nvx-casillas">${Array.from({ length: 25 }, (_, i) => `<button data-a="pisar" data-c="${i}" aria-label="Casilla ${i + 1}"></button>`).join('')}</div></section><div class="nvx-barra"></div><p class="nvx-nota">Hay defensas escondidos. Cada casilla libre sube el premio; si pisas un defensa pierdes la apuesta. Cuantos más defensas, más sube. Premio máximo: 50.000 V, o 50 veces tu apuesta si pones más de 1.000 V.</p>`
     mandosReg()
     if (puede() && reg === undefined) pedir('regates', { p_accion: 'ver' }).then(r => { reg = r; if (actual() === 'regates') mandosReg() }).catch(() => {})
   }

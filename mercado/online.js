@@ -135,7 +135,7 @@ export function crearOnline({ $, $$, h, num, pedir, hacer, avisar, espera, quiet
   const repinta = () => { const y = scrollY; volver(); scrollTo(0, y) }
   return {
     portada, mirar, pintaSala, unirse, hay: () => !!sala,
-    ficha: n => { miApuesta = Math.min(1000, miApuesta + n); if (dentro()) mesa(sala) },
+    ajusta: n => { if (miApuesta > n) miApuesta = Math.min(50, n) }, ficha: n => { miApuesta = Math.min(1000000, T().saldo, miApuesta + n); if (dentro()) mesa(sala) },
     olvidar() { sala = null; lista = null; clearTimeout(reloj) },
     acciones: {
       'on-abrir': () => { abrir(); programar(50) }, 'on-modo': b => { modo = modo === b.dataset.m ? '' : b.dataset.m; repinta(); $('.nvx-crear')?.scrollIntoView({ block: 'nearest', behavior: quieto.matches ? 'auto' : 'smooth' }) },

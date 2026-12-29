@@ -1,9 +1,9 @@
 // Mercado, casino y auras de NexVolt. Pieza independiente: se carga con una línea en index.html y no toca el resto de la web.
 // El azar, los premios y el saldo los decide la base de datos; aquí solo se enseñan.
-import { crearJuegos } from './juegos.js?v=5'
-import { crearOnline } from './online.js?v=5'
-import { probar } from './prueba.js?v=5'
-import { crearGente } from './gente.js?v=6'
+import { crearJuegos } from './juegos.js?v=7'
+import { crearOnline } from './online.js?v=7'
+import { probar } from './prueba.js?v=7'
+import { crearGente } from './gente.js?v=7'
 
 const URL_BD = 'https://lulbkjulzflhzpacnqeq.supabase.co', CLAVE = 'sb_publishable_vrdb5jVM0AqKyUcB3EdDKA_IDhWXZWP', SESION = 'sb-lulbkjulzflhzpacnqeq-auth-token'
 const RAIZ = new URL('../', import.meta.url).href
@@ -43,7 +43,7 @@ function avisar(t) {
   const d = $('dialog.nvx-abrir[open]'); (d ?? document.body).append(a)
   a.textContent = t; a.className = 'si'; clearTimeout(avisoT); avisoT = setTimeout(() => { a.className = '' }, 4500)
 }
-const ponSaldo = n => { if (T) T.saldo = n; $$('.nvx-saldo b').forEach(b => { b.textContent = num(n) }); refrescaFichas() }
+const ponSaldo = n => { if (T) T.saldo = n; if (apuesta > n) apuesta = Math.min(50, n); for (const k in J.apuestas) if (J.apuestas[k] > n) J.apuestas[k] = Math.min(50, n); ON.ajusta(n); $$('.nvx-saldo b').forEach(b => { b.textContent = num(n) }); refrescaFichas() }
 async function hacer(f) {
   if (ocupado) return
   ocupado = true; main.classList.add('ocupado')
@@ -133,10 +133,12 @@ const ponerAura = id => hacer(async () => {
 
 // Casino ------------------------------------------------------------------------------
 const VALORES = [5, 25, 50, 100, 250]
-let ficha = 25
-const fichas = () => `<div class="nvx-fichas" role="group" aria-label="Valor de la ficha">${VALORES.map(v => `<button class="nvx-ficha f${v}" data-a="ficha" data-n="${v}" aria-pressed="${ficha === v}" aria-label="Ficha de ${v}">${v}</button>`).join('')}</div>`
+const TOPE = 1000000 // lo más que admite la base de datos por jugada
+let ficha = 25, allin = false // allin: en la ruleta, lo siguiente que toques se lleva todo
+const todo = () => Math.min(TOPE, T.saldo)
+const fichas = () => `<div class="nvx-fichas" role="group" aria-label="Valor de la ficha">${VALORES.map(v => `<button class="nvx-ficha f${v}" data-a="ficha" data-n="${v}" aria-pressed="${ficha === v}" aria-label="Ficha de ${v}">${v}</button>`).join('')}<button class="nvx-ficha nvx-allin" data-a="allin" aria-pressed="${allin || juego === 'draft' && !VALORES.includes(ficha)}" aria-label="All in: apostar todo"><b>ALL</b><b>IN</b></button></div>`
 const bolsa = () => puede() ? `<p class="nvx-saldo nvx-bolsa"><small>Tienes</small><b>${num(T.saldo)}</b> V</p>` : ''
-const redonda = n => `<i class="nvx-mini f${[...VALORES].reverse().find(v => v <= n) ?? 5}">${n}</i>`
+const redonda = n => `<i class="nvx-mini f${[...VALORES].reverse().find(v => v <= n) ?? 5}">${n < 1000 ? n : (n < 10000 ? Math.floor(n / 100) / 10 : Math.floor(n / 1000)).toLocaleString('es') + 'k'}</i>`
 const JUEGOS = [
   ['penaltis', 'Penaltis', '<path d="M3 19V5h18v14M7 5v9M12 5v5M17 5v9M3 10h18"/><circle cx="12" cy="17" r="3"/>'],
   ['regates', 'Regates', '<path d="M5 21c0-5 6-4 6-9s7-3 7-8"/><path d="m15 6 3-3 3 3"/><path d="M4 8h4M16 16h4"/>'],
@@ -188,7 +190,7 @@ function pintaRuleta() {
   <div class="nvx-barra">${bolsa()}${fichas()}<div class="nvx-fila"><button class="nvx-b" data-a="deshacer">Deshacer</button><button class="nvx-b" data-a="limpiar">Borrar</button><button class="nvx-b" data-a="repetir">Repetir</button><button class="nvx-b oro nvx-girar" data-a="girar">Girar</button></div></div>`
   pintaFichas(); pintaSalidos()
 }
-const pintaSalidos = () => { const e = $('.nvx-salidos'); if (e) e.innerHTML = salidos.slice(0, 10).map(n => `<i class="${color(n)}">${n}</i>`).join('') }
+const pintaSalidos = () => { const e = $('.nvx-salidos'); if (e) e.innerHTML = salidos.slice(0, 10).map(n => `<i class="${color(n)}">${n < 1000 ? n : (n < 10000 ? Math.floor(n / 100) / 10 : Math.floor(n / 1000)).toLocaleString('es') + 'k'}</i>`).join('') }
 function pintaFichas() {
   if (!$('.nvx-tapete')) return
   $$('.nvx-tapete .nvx-mini').forEach(e => e.remove())
@@ -199,10 +201,13 @@ function pintaFichas() {
 function refrescaFichas() { if (pagina === 'casino' && juego === 'ruleta') pintaFichas(); if (pagina === 'casino' && juego === 'blackjack') botonesBJ() }
 function ponerFicha(t, v) {
   if (girando) return
-  if (total() + ficha > 1000) return avisar('Como máximo 1.000 V por tirada.')
-  if (total() + ficha > T.saldo) return avisar('No te quedan Voltios para esa ficha.')
-  const k = t + ':' + v; $$('.nvx-tapete .gano').forEach(e => e.classList.remove('gano')); mesa.set(k, (mesa.get(k) ?? 0) + ficha); pasos.push([k, ficha]); pintaFichas()
+  const n = allin ? todo() - total() : ficha
+  if (allin && n < 1) return avisar('Ya lo tienes todo en la mesa.')
+  if (total() + n > T.saldo) return avisar('No te quedan Voltios para esa ficha.')
+  if (total() + n > TOPE) return avisar(`Como máximo ${num(TOPE)} V por tirada.`)
+  const k = t + ':' + v; $$('.nvx-tapete .gano').forEach(e => e.classList.remove('gano')); mesa.set(k, (mesa.get(k) ?? 0) + n); pasos.push([k, n]); if (allin) { allin = false; marcaFicha() } pintaFichas()
 }
+const marcaFicha = () => $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', x.dataset.n ? !allin && +x.dataset.n === ficha : allin))
 const girar = () => hacer(async () => {
   const ap = [...mesa].map(([k, n]) => { const [t, v] = k.split(':'); return { t, v: +v, n } })
   if (!ap.length) return
@@ -297,7 +302,7 @@ async function pintaDraft() {
   ${abierta ? `<div class="nvx-barra">${bolsa()}${fichas()}<div class="nvx-fila"><button class="nvx-b oro" data-a="votar" ${lado === null ? 'disabled' : ''}>${lado === null ? 'Elige un equipo' : `Apostar ${num(ficha)} V por ${h(d.equipos[lado].capitan)}`}</button></div></div>` : ''}`
   vestir()
 }
-const votar = () => T.yo ? hacer(async () => { if (ficha > T.saldo) throw Error('No te quedan Voltios para esa ficha.'); await pedir('votar', { p_draft: M.draft, p_lado: lado, p_cuantos: ficha }); await cargar(); await pintaDraft(); avisar('Apuesta hecha.') }) : entrar()
+const votar = () => T.yo ? hacer(async () => { if (ficha > T.saldo) throw Error('No te quedan Voltios para esa ficha.'); await pedir('votar', { p_draft: M.draft, p_lado: lado, p_cuantos: ficha }); if (!VALORES.includes(ficha)) ficha = 25; await cargar(); await pintaDraft(); avisar('Apuesta hecha.') }) : entrar()
 
 // Dar Voltios e intercambiar auras: en gente.js
 const G = crearGente({ $, h, num, pedir, hacer, avisar, entrar, cargar, conAura, sesion, T: () => T, pinta: () => pinta(), enMercado: () => pagina === 'mercado' })
@@ -307,8 +312,17 @@ const ACCIONES = {
   'ir-enc': () => { location.hash = 'encargos'; scrollTo(0, 0) },
   ...J.acciones, ...ON.acciones, ...G.acciones, entrar, reiniciar: () => hacer(async () => { await pedir('reiniciar'); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; await cargar(); pinta() }), abrir: b => abrirSobre(b.dataset.s), aura: b => ponerAura(b.dataset.id), cerrar: () => $('dialog.nvx-abrir').close(),
   hecha: b => hacer(async () => { await pedir('marcar_encargo', { p_vale: +b.dataset.v, p_hecho: b.dataset.h === '1' }); await traerEncargos(); pintaEncargos() }), 'ver-enc': b => { verHechos = b.dataset.h === '1'; pintaEncargos() },
-  juego: b => { if (girando || ocupado) return; juego = b.dataset.j; pintaCasino(); vestir(); scrollTo(0, 0) },
-  ficha: b => { ficha = +b.dataset.n; if (juego === 'online') return ON.ficha(ficha); if (J.apuestas[juego] !== undefined) { J.apuestas[juego] = Math.min(1000, J.apuestas[juego] + ficha); J.mandos[juego](); return } if (juego === 'blackjack') { apuesta = Math.min(1000, apuesta + ficha); botonesBJ(); return } $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', x === b)); if (juego === 'draft' && lado !== null && P?.draft) $('[data-a=votar]').textContent = `Apostar ${num(ficha)} V por ${P.draft.equipos[lado].capitan}` },
+  juego: b => { if (girando || ocupado) return; allin = false; if (!VALORES.includes(ficha)) ficha = 25; juego = b.dataset.j; pintaCasino(); vestir(); scrollTo(0, 0) },
+  allin: () => {
+    if (!puede()) return entrar()
+    if (juego !== 'draft' && T.saldo < 10 && juego !== 'ruleta' || T.saldo < 1) return avisar('No te quedan Voltios para apostar.')
+    if (juego === 'online') return ON.ficha(TOPE)
+    if (J.apuestas[juego] !== undefined) { J.apuestas[juego] = todo(); J.mandos[juego](); return }
+    if (juego === 'blackjack') { apuesta = todo(); botonesBJ(); return }
+    if (juego === 'draft') { ficha = todo(); $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', !x.dataset.n)); if (lado !== null && P?.draft) $('[data-a=votar]').textContent = `Apostar ${num(ficha)} V por ${P.draft.equipos[lado].capitan}`; return }
+    allin = !allin; marcaFicha(); if (allin) avisar('Toca en la mesa dónde lo pones todo.')
+  },
+  ficha: b => { ficha = +b.dataset.n; allin = false; if (juego === 'online') return ON.ficha(ficha); if (J.apuestas[juego] !== undefined) { J.apuestas[juego] = Math.min(TOPE, J.apuestas[juego] + ficha); J.mandos[juego](); return } if (juego === 'blackjack') { apuesta = Math.min(TOPE, apuesta + ficha); botonesBJ(); return } $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', x === b)); if (juego === 'draft' && lado !== null && P?.draft) $('[data-a=votar]').textContent = `Apostar ${num(ficha)} V por ${P.draft.equipos[lado].capitan}` },
   poner: b => ponerFicha(b.dataset.t, b.dataset.v), girar,
   deshacer: () => { const [k, n] = pasos.pop() ?? []; if (!k) return; const q = mesa.get(k) - n; q > 0 ? mesa.set(k, q) : mesa.delete(k); pintaFichas() },
   limpiar: () => { mesa.clear(); pasos = []; pintaFichas() },
