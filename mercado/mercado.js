@@ -3,6 +3,7 @@
 import { crearJuegos } from './juegos.js?v=5'
 import { crearOnline } from './online.js?v=5'
 import { probar } from './prueba.js?v=5'
+import { crearGente } from './gente.js?v=6'
 
 const URL_BD = 'https://lulbkjulzflhzpacnqeq.supabase.co', CLAVE = 'sb_publishable_vrdb5jVM0AqKyUcB3EdDKA_IDhWXZWP', SESION = 'sb-lulbkjulzflhzpacnqeq-auth-token'
 const RAIZ = new URL('../', import.meta.url).href
@@ -81,6 +82,7 @@ function pintaMercado() {
     <p>${mias ? 'Toca una para ponértela. Todos verán tu nombre así en la lista y en el draft.' : 'Así se vería tu nombre. Consíguelas abriendo sobres.'}</p>
     ${ORDEN.slice(0, 5).map(k => `<h3 class="r-${k}"><i></i>${{ casual: 'Casuales', especial: 'Especiales', super: 'Superespeciales', legendario: 'Legendarias', mitico: 'Míticas' }[k]}</h3><div class="nvx-auras">${T.auras.filter(a => a.rareza === k).map(a => `<button data-a="aura" data-id="${a.id}" ${a.tengo ? `aria-pressed="${T.puesta === a.id}"` : 'disabled'}>${conAura(a.id)}<small>${T.puesta === a.id ? 'Puesta' : h(a.nombre)}</small></button>`).join('')}</div>`).join('')}
     ${T.puesta ? '<button class="nvx-b" data-a="aura" data-id="">Quitarme el aura</button>' : ''}</section>
+  ${G.html()}
   ${T.ultimos.length ? `<section class="nvx-caja"><h2>Últimos sobres</h2><ul class="nvx-ultimos">${T.ultimos.map(u => `<li>${u.aura ? conAura(u.aura, u.login) : `<b>${h(u.login)}</b>`}<span class="r-${u.rareza ?? u.tipo}"><i></i>${h(u.nombre ? 'Aura ' + u.nombre : RAREZAS[u.tipo])}</span></li>`).join('')}</ul></section>` : ''}
   <p class="nvx-nota">Si te toca un aura repetida, se te devuelve una parte en Voltios. Los Voltios son puntos de la web: no se compran y no valen dinero.</p>`
 }
@@ -297,10 +299,13 @@ async function pintaDraft() {
 }
 const votar = () => T.yo ? hacer(async () => { if (ficha > T.saldo) throw Error('No te quedan Voltios para esa ficha.'); await pedir('votar', { p_draft: M.draft, p_lado: lado, p_cuantos: ficha }); await cargar(); await pintaDraft(); avisar('Apuesta hecha.') }) : entrar()
 
+// Dar Voltios e intercambiar auras: en gente.js
+const G = crearGente({ $, h, num, pedir, hacer, avisar, entrar, cargar, conAura, sesion, T: () => T, pinta: () => pinta(), enMercado: () => pagina === 'mercado' })
+
 // Pulsaciones --------------------------------------------------------------------------
 const ACCIONES = {
   'ir-enc': () => { location.hash = 'encargos'; scrollTo(0, 0) },
-  ...J.acciones, ...ON.acciones, entrar, reiniciar: () => hacer(async () => { await pedir('reiniciar'); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; await cargar(); pinta() }), abrir: b => abrirSobre(b.dataset.s), aura: b => ponerAura(b.dataset.id), cerrar: () => $('dialog.nvx-abrir').close(),
+  ...J.acciones, ...ON.acciones, ...G.acciones, entrar, reiniciar: () => hacer(async () => { await pedir('reiniciar'); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; await cargar(); pinta() }), abrir: b => abrirSobre(b.dataset.s), aura: b => ponerAura(b.dataset.id), cerrar: () => $('dialog.nvx-abrir').close(),
   hecha: b => hacer(async () => { await pedir('marcar_encargo', { p_vale: +b.dataset.v, p_hecho: b.dataset.h === '1' }); await traerEncargos(); pintaEncargos() }), 'ver-enc': b => { verHechos = b.dataset.h === '1'; pintaEncargos() },
   juego: b => { if (girando || ocupado) return; juego = b.dataset.j; pintaCasino(); vestir(); scrollTo(0, 0) },
   ficha: b => { ficha = +b.dataset.n; if (juego === 'online') return ON.ficha(ficha); if (J.apuestas[juego] !== undefined) { J.apuestas[juego] = Math.min(1000, J.apuestas[juego] + ficha); J.mandos[juego](); return } if (juego === 'blackjack') { apuesta = Math.min(1000, apuesta + ficha); botonesBJ(); return } $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', x === b)); if (juego === 'draft' && lado !== null && P?.draft) $('[data-a=votar]').textContent = `Apostar ${num(ficha)} V por ${P.draft.equipos[lado].capitan}` },
@@ -354,6 +359,7 @@ function botones() {
     tras = b
   }
   if (!T?.admin) $('.nvx-nav[data-p=encargos]', m)?.remove()
+  G.marca()
 }
 const marcar = () => $$('.nvx-nav').forEach(b => b.dataset.p === pagina ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'))
 async function ir() {
@@ -365,7 +371,7 @@ async function ir() {
   if (!p) { $('dialog.nvx-abrir[open]')?.close(); if (antes) document.dispatchEvent(new Event('visibilitychange')); return }
   if (!T) main.innerHTML = '<p class="nvx-espera" role="status">Abriendo…</p>'; else pinta()
   if (pagina === 'encargos' && T?.admin) traerEncargos().then(pinta).catch(() => {})
-  try { await cargar(); if (!girando && !ocupado) pinta() } catch (e) { console.error(e); if (!T) main.innerHTML = `<section class="nvx-caja nvx-vacio"><h2>No se ha podido abrir</h2><p>${h(e.message)}</p><button class="nvx-b oro" onclick="location.reload()">Volver a cargar</button></section>` }
+  try { await cargar(); if (!girando && !ocupado) pinta(); if (T.yo) G.entrarEnMercado() } catch (e) { console.error(e); if (!T) main.innerHTML = `<section class="nvx-caja nvx-vacio"><h2>No se ha podido abrir</h2><p>${h(e.message)}</p><button class="nvx-b oro" onclick="location.reload()">Volver a cargar</button></section>` }
 }
 function montar() { const c = $('.cabecera'); if (!c || main.previousElementSibling === c) return; const nueva = !main.isConnected; c.after(main); if (nueva && T) pinta() }
 
@@ -385,11 +391,11 @@ const pronto = () => { if (!quieroVestir) quieroVestir = setTimeout(() => { quie
 const traerAuras = () => pedir('auras').then(a => { auras = a ?? {}; vestir() }).catch(() => {})
 new MutationObserver(pronto).observe($('#root') ?? document.body, { childList: true, subtree: true, characterData: true })
 addEventListener('hashchange', ir)
-addEventListener('storage', e => { if (e.key === SESION) { T = null; bj = undefined; J.olvidar(); ON.olvidar(); ir() } })
+addEventListener('storage', e => { if (e.key === SESION) { T = null; bj = undefined; J.olvidar(); ON.olvidar(); G.olvidar(); ir() } })
 let quien = sesion()?.user?.id
-setInterval(() => { if (document.hidden) return; const q = sesion()?.user?.id; if (q !== quien) { quien = q; T = null; encargos = null; botones(); if (q && !pagina) cargar().catch(() => {}); bj = undefined; J.olvidar(); ON.olvidar(); mesa.clear(); pasos = []; if (pagina) ir() } }, 2000)
+setInterval(() => { if (document.hidden) return; const q = sesion()?.user?.id; if (q !== quien) { quien = q; T = null; encargos = null; botones(); if (q && !pagina) cargar().then(G.entrarEnMercado).catch(() => {}); bj = undefined; J.olvidar(); ON.olvidar(); G.olvidar(); mesa.clear(); pasos = []; if (pagina) ir() } }, 2000)
 setInterval(() => { if (!document.hidden) { traerAuras(); if (pagina === 'casino' && juego === 'draft' && !ocupado) pintaDraft() } }, 15000)
 setInterval(() => { if (!document.hidden && T?.admin) traerEncargos().then(n => { if (pagina === 'encargos' && (n || !$('.nvx-enc'))) pintaEncargos() }).catch(() => {}) }, 30000)
-botones(); ir(); traerAuras(); if (sesion() && !pagina) cargar().catch(() => {})
+botones(); ir(); traerAuras(); if (sesion() && !pagina) cargar().then(G.entrarEnMercado).catch(() => {})
 try { const c = sesion() && sessionStorage.getItem('nvx-sala'); if (c) { sessionStorage.removeItem('nvx-sala'); location.hash = 'sala-' + c } } catch { /* sin memoria */ }
 setInterval(() => { if (!document.hidden && pagina === 'casino' && !juego && !ocupado) ON.mirar().catch(() => {}) }, 5000)
