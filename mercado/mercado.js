@@ -1,7 +1,7 @@
 // Mercado, casino y auras de NexVolt. Pieza independiente: se carga con una línea en index.html y no toca el resto de la web.
 // El azar, los premios y el saldo los decide la base de datos; aquí solo se enseñan.
-import { crearJuegos } from './juegos.js?v=2'
-import { probar } from './prueba.js?v=2'
+import { crearJuegos } from './juegos.js?v=3'
+import { probar } from './prueba.js?v=3'
 
 const URL_BD = 'https://lulbkjulzflhzpacnqeq.supabase.co', CLAVE = 'sb_publishable_vrdb5jVM0AqKyUcB3EdDKA_IDhWXZWP', SESION = 'sb-lulbkjulzflhzpacnqeq-auth-token'
 const RAIZ = new URL('../', import.meta.url).href
@@ -47,7 +47,7 @@ async function hacer(f) {
   ocupado = true; main.classList.add('ocupado')
   try { return await f() } catch (e) { avisar(e.message); cargar().catch(() => {}) } finally { ocupado = false; main.classList.remove('ocupado') }
 }
-async function cargar() { const t = await pedir('tienda'); T = t; ponSaldo(t.saldo); return t }
+async function cargar() { const t = await pedir('tienda'); T = t; ponSaldo(t.saldo); botones(); if (t.admin && !encargos) traerEncargos().then(() => { if (pagina && pagina !== 'casino') pinta() }).catch(() => {}); return t }
 const nombre = () => T?.yo ?? 'tu_nombre'
 const conAura = (id, t = nombre()) => `<span class="nvx-nombre" data-aura="${id}">${h(t)}</span>`
 const puede = () => T?.yo || T?.invitado
@@ -73,7 +73,7 @@ function pintaMercado() {
     <button class="nvx-b oro" data-a="abrir" data-s="${s.id}">Abrir por ${num(s.precio)} V</button>
     <ul>${ORDEN.filter(k => s.prob[k]).map(k => `<li class="r-${k}"><i></i>${RAREZAS[k]}<b>${pct(s.prob[k])}</b></li>`).join('')}</ul></article>`).join('')}</section>
   ${invitado()}${T.vales.length ? `<section class="nvx-caja" id="nvx-vales"><h2>Tus cartas exclusivas</h2>${T.vales.map(vale).join('')}</section>` : ''}
-  ${T.pendientes?.length ? `<section class="nvx-caja"><h2>Cartas por hacer</h2><p>Hazla en Cartas y márcala aquí cuando esté puesta.</p><ul class="nvx-encargos">${T.pendientes.map(v => `<li><div><b>${h(v.login)}</b> <small>${v.con_fondo ? 'Carta con fondo' : 'Solo carta'}</small><p>${h(v.idea)}</p></div><button class="nvx-b" data-a="hecha" data-v="${v.id}">Ya está</button></li>`).join('')}</ul></section>` : ''}
+  ${T.admin && porHacer() ? `<button class="nvx-b nvx-aviso-admin" data-a="ir-enc">Tienes ${porHacer()} ${porHacer() === 1 ? 'carta por hacer' : 'cartas por hacer'}. Ver encargos</button>` : ''}
   <section class="nvx-caja"><h2>Tus auras <small>${mias} de ${T.auras.length}</small></h2>
     <p>${mias ? 'Toca una para ponértela. Todos verán tu nombre así en la lista y en el draft.' : 'Así se vería tu nombre. Consíguelas abriendo sobres.'}</p>
     ${ORDEN.slice(0, 5).map(k => `<h3 class="r-${k}"><i></i>${{ casual: 'Casuales', especial: 'Especiales', super: 'Superespeciales', legendario: 'Legendarias', mitico: 'Míticas' }[k]}</h3><div class="nvx-auras">${T.auras.filter(a => a.rareza === k).map(a => `<button data-a="aura" data-id="${a.id}" ${a.tengo ? `aria-pressed="${T.puesta === a.id}"` : 'disabled'}>${conAura(a.id)}<small>${T.puesta === a.id ? 'Puesta' : h(a.nombre)}</small></button>`).join('')}</div>`).join('')}
@@ -81,7 +81,22 @@ function pintaMercado() {
   ${T.ultimos.length ? `<section class="nvx-caja"><h2>Últimos sobres</h2><ul class="nvx-ultimos">${T.ultimos.map(u => `<li>${u.aura ? conAura(u.aura, u.login) : `<b>${h(u.login)}</b>`}<span class="r-${u.rareza ?? u.tipo}"><i></i>${h(u.nombre ? 'Aura ' + u.nombre : RAREZAS[u.tipo])}</span></li>`).join('')}</ul></section>` : ''}
   <p class="nvx-nota">Si te toca un aura repetida, se te devuelve una parte en Voltios. Los Voltios son puntos de la web: no se compran y no valen dinero.</p>`
 }
-const vale = v => `<form class="nvx-vale" data-v="${v.id}"><h3>${v.con_fondo ? 'Carta con fondo' : 'Carta exclusiva'}</h3>${v.estado === 'hecho' ? `<p>Entregada: ${h(v.idea)}</p>` : `<label>${v.estado === 'pedido' ? 'Pedida. Aún puedes cambiar la idea:' : '¿Quién sale y cómo la quieres?'}<textarea name="idea" rows="2" minlength="3" maxlength="300" required placeholder="Ejemplo: Rüdiger con llamas moradas y el estadio detrás">${h(v.idea)}</textarea></label><button class="nvx-b oro">${v.estado === 'pedido' ? 'Cambiar idea' : 'Pedir mi carta'}</button>`}</form>`
+const pista = v => v.con_fondo ? 'Ejemplo: Rüdiger con llamas moradas. De fondo, el estadio de noche' : 'Ejemplo: Rüdiger celebrando un gol, con llamas moradas'
+const mensaje = v => `<textarea name="idea" rows="3" minlength="10" maxlength="300" required placeholder="${pista(v)}">${h(v.idea)}</textarea>`
+const vale = v => `<form class="nvx-vale" data-v="${v.id}"><h3>${v.con_fondo ? 'Carta con fondo' : 'Carta exclusiva'}</h3>${v.estado === 'hecho' ? `<p>Hecha: ${h(v.idea)}</p>` : `<label>${v.estado === 'pedido' ? 'Enviada a los administradores. Aún puedes cambiar el mensaje:' : 'Escribe quién sale y cómo la quieres:'}${mensaje(v)}</label><button class="nvx-b oro">${v.estado === 'pedido' ? 'Cambiar mensaje' : 'Enviar mensaje'}</button>`}</form>`
+const cartaHtml = f => `<div class="nvx-carta ${f ? 'fondo' : ''}"><img src="${RAIZ}nv.webp" alt=""><b>${h(nombre())}</b></div><h2>${f ? 'Carta exclusiva con fondo' : 'Carta exclusiva'}</h2>`
+// Quien gana una carta tiene que decir cómo la quiere: la ventana no se cierra sin mensaje
+const obligatorio = v => `${cartaHtml(v.con_fondo)}<form class="nvx-vale nvx-pide" data-v="${v.id}"><label>${v.con_fondo ? 'Escribe quién sale, cómo la quieres y qué fondo le ponemos:' : 'Escribe quién sale y cómo la quieres:'}${mensaje(v)}</label><button class="nvx-b oro">Enviar a los administradores</button><small>Tienes que escribirlo para seguir. Luego podrás cambiarlo en el Mercado.</small></form>`
+function ventana() {
+  let d = $('dialog.nvx-abrir')
+  if (!d) { d = document.createElement('dialog'); document.body.append(d); d.addEventListener('cancel', e => { if ($('.nvx-pide', d) || !$('.nvx-premio:not(:empty)', d)) e.preventDefault() }); d.addEventListener('close', () => { if (pagina) cargar().then(pinta).catch(() => {}) }) }
+  return d
+}
+function obligar() {
+  const v = T?.yo && T.vales.find(x => x.estado === 'nuevo'); if (!v || $('dialog.nvx-abrir[open]')) return
+  const d = ventana(); d.className = `nvx-abrir fuera r-${v.con_fondo ? 'carta_fondo' : 'carta'}`; d.setAttribute('aria-label', 'Escribe tu carta')
+  d.innerHTML = `<div class="nvx-escena"><i class="nvx-rayos"></i><div class="nvx-premio">${obligatorio(v)}</div></div>`; d.showModal()
+}
 
 function abrirSobre(id) {
   const s = T.sobres.find(x => x.id === id)
@@ -91,8 +106,7 @@ function abrirSobre(id) {
     ponSaldo(r.saldo)
     const a = T.auras.find(x => x.id === r.aura); if (a) a.tengo = true
     const clase = r.rareza ?? r.tipo
-    let d = $('dialog.nvx-abrir')
-    if (!d) { d = document.createElement('dialog'); document.body.append(d); d.addEventListener('close', () => { if (pagina) cargar().then(pinta).catch(() => {}) }) }
+    const d = ventana()
     d.className = 'nvx-abrir r-' + clase; d.setAttribute('aria-label', 'Abrir sobre')
     d.innerHTML = `<div class="nvx-escena"><i class="nvx-rayos"></i><i class="nvx-luz"></i>${sobre(s)}<div class="nvx-premio" aria-live="assertive"></div></div>`
     if (!d.open) d.showModal()
@@ -100,10 +114,10 @@ function abrirSobre(id) {
     d.classList.add('fuera')
     const carta = r.tipo !== 'aura'
     $('.nvx-premio', d).innerHTML = `<p class="nvx-rareza">${RAREZAS[clase]}</p>
-      ${carta ? `<div class="nvx-carta ${r.tipo === 'carta_fondo' ? 'fondo' : ''}"><img src="${RAIZ}nv.webp" alt=""><b>${h(nombre())}</b></div><h2>${r.tipo === 'carta_fondo' ? 'Carta exclusiva con fondo' : 'Carta exclusiva'}</h2><p>${T.yo ? 'Te haremos una carta única. Cuéntanos cómo la quieres.' : 'Con tu cuenta podrías pedirla de verdad. Esto es una prueba.'}</p>`
+      ${carta ? T.yo ? obligatorio({ id: r.vale, con_fondo: r.tipo === 'carta_fondo' }) : `${cartaHtml(r.tipo === 'carta_fondo')}<p>Con tu cuenta podrías pedirla de verdad. Esto es una prueba.</p>`
         : `<p class="nvx-gran">${conAura(r.aura)}</p><h2>Aura ${h(r.nombre)}</h2><p>${r.repetida ? `Ya la tenías: te devolvemos ${num(r.devuelto)} V.` : 'Nueva en tu colección.'}</p>`}
-      <div class="nvx-fila">${carta ? T.yo ? '<button class="nvx-b oro" data-a="contar">Contar mi idea</button>' : '' : r.repetida ? '' : `<button class="nvx-b oro" data-a="aura" data-id="${r.aura}">Ponérmela</button>`}<button class="nvx-b" data-a="abrir" data-s="${id}">Otro por ${num(s.precio)} V</button><button class="nvx-b" data-a="cerrar">Cerrar</button></div>`
-    $('.nvx-premio button', d)?.focus({ preventScroll: true })
+      ${carta && T.yo ? '' : `<div class="nvx-fila">${carta || r.repetida ? '' : `<button class="nvx-b oro" data-a="aura" data-id="${r.aura}">Ponérmela</button>`}<button class="nvx-b" data-a="abrir" data-s="${id}">Otro por ${num(s.precio)} V</button><button class="nvx-b" data-a="cerrar">Cerrar</button></div>`}`
+    $('.nvx-premio textarea, .nvx-premio button', d)?.focus({ preventScroll: true })
   })
 }
 const ponerAura = id => hacer(async () => {
@@ -275,9 +289,9 @@ const votar = () => T.yo ? hacer(async () => { if (ficha > T.saldo) throw Error(
 
 // Pulsaciones --------------------------------------------------------------------------
 const ACCIONES = {
+  'ir-enc': () => { location.hash = 'encargos'; scrollTo(0, 0) },
   ...J.acciones, entrar, reiniciar: () => hacer(async () => { await pedir('reiniciar'); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; await cargar(); pinta() }), abrir: b => abrirSobre(b.dataset.s), aura: b => ponerAura(b.dataset.id), cerrar: () => $('dialog.nvx-abrir').close(),
-  contar: async () => { $('dialog.nvx-abrir').close(); await cargar().then(pinta).catch(() => {}); $('#nvx-vales')?.scrollIntoView({ behavior: quieto.matches ? 'auto' : 'smooth', block: 'center' }) },
-  hecha: b => hacer(async () => { await pedir('entregar_carta', { p_vale: +b.dataset.v }); await cargar(); pintaMercado() }),
+  hecha: b => hacer(async () => { await pedir('marcar_encargo', { p_vale: +b.dataset.v, p_hecho: b.dataset.h === '1' }); await traerEncargos(); pintaEncargos() }), 'ver-enc': b => { verHechos = b.dataset.h === '1'; pintaEncargos() },
   juego: b => { if (girando || ocupado) return; juego = b.dataset.j; pintaCasino(); $(`[data-j=${juego}]`).focus({ preventScroll: true }) },
   ficha: b => { ficha = +b.dataset.n; if (J.apuestas[juego] !== undefined) { J.apuestas[juego] = Math.min(1000, J.apuestas[juego] + ficha); J.mandos[juego](); return } if (juego === 'blackjack') { apuesta = Math.min(1000, apuesta + ficha); botonesBJ(); return } $$('.nvx-ficha').forEach(x => x.setAttribute('aria-pressed', x === b)); if (juego === 'draft' && lado !== null && P?.draft) $('[data-a=votar]').textContent = `Apostar ${num(ficha)} V por ${P.draft.equipos[lado].capitan}` },
   poner: b => ponerFicha(b.dataset.t, b.dataset.v), girar,
@@ -288,29 +302,57 @@ const ACCIONES = {
   lado: b => { lado = +b.dataset.l; pintaDraft() }, votar,
 }
 addEventListener('click', e => { const b = e.target.closest?.('#nvx [data-a], dialog.nvx-abrir [data-a]'); if (b && !b.disabled) ACCIONES[b.dataset.a]?.(b) })
-addEventListener('submit', e => { const f = e.target.closest?.('.nvx-vale'); if (!f) return; e.preventDefault(); hacer(async () => { await pedir('pedir_carta', { p_vale: +f.dataset.v, p_idea: f.idea.value }); await cargar(); pintaMercado(); avisar('Pedida. La verás en Cartas cuando esté hecha.') }) })
+addEventListener('submit', e => { const f = e.target.closest?.('.nvx-vale'); if (!f) return; e.preventDefault(); hacer(async () => { await pedir('pedir_carta', { p_vale: +f.dataset.v, p_idea: f.idea.value }); f.classList.remove('nvx-pide'); const d = $('dialog.nvx-abrir[open]'); if (d) d.close(); await cargar(); pinta(); avisar('Enviada a los administradores. La verás en Cartas cuando esté hecha.') }) })
+
+// Panel de administradores: un encargo por carta, con el mensaje de cada jugador
+let encargos = null, verHechos = false
+const porHacer = () => encargos?.filter(e => e.estado === 'pedido').length ?? 0
+async function traerEncargos() {
+  const antes = encargos && new Set(encargos.filter(e => e.estado === 'pedido').map(e => e.id))
+  encargos = await pedir('encargos')
+  const nuevos = antes ? encargos.filter(e => e.estado === 'pedido' && !antes.has(e.id)) : []
+  if (nuevos.length) avisar(nuevos.length === 1 ? `Nuevo encargo de ${nuevos[0].login}.` : `${nuevos.length} encargos nuevos.`)
+  botones(); const b = $('.nvx-nav[data-p=encargos] em'); if (b) { b.textContent = porHacer(); b.hidden = !porHacer() }
+  return nuevos.length
+}
+const cuando = t => new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+function pintaEncargos() {
+  if (T && !T.admin) { main.innerHTML = '<section class="nvx-caja nvx-vacio"><h2>Solo para administradores</h2><p>Aquí llegan los mensajes de quien gana una carta.</p></section>'; return }
+  if (!encargos) { main.innerHTML = '<p class="nvx-espera" role="status">Abriendo…</p>'; return }
+  const lista = encargos.filter(e => (e.estado === 'hecho') === verHechos).sort((a, b) => (a.estado === 'nuevo') - (b.estado === 'nuevo')), hechos = encargos.filter(e => e.estado === 'hecho').length, gente = [...new Set(lista.map(e => e.login))]
+  main.innerHTML = `<header class="nvx-cab"><h1>Encargos</h1></header>
+  <div class="nvx-dos" role="group" aria-label="Qué encargos ver"><button data-a="ver-enc" data-h="0" aria-pressed="${!verHechos}">Por hacer <b>${porHacer()}</b></button><button data-a="ver-enc" data-h="1" aria-pressed="${verHechos}">Hechas <b>${hechos}</b></button></div>
+  ${gente.length ? `<div class="nvx-enc">${gente.map(l => { const suyos = lista.filter(e => e.login === l), a = suyos[0].avatar; return `<section class="nvx-caja"><header>${a && /^https:/.test(a) ? `<img src="${h(a)}" alt="">` : `<i>${h(l[0])}</i>`}<h2><span>${h(l)}</span></h2><small>${suyos.length} ${suyos.length === 1 ? 'carta' : 'cartas'}</small></header>${suyos.map(e => `<article class="r-${e.con_fondo ? 'carta_fondo' : 'carta'}"><h3><i></i>${e.con_fondo ? 'Carta con fondo' : 'Solo carta'}</h3>${e.idea ? `<blockquote>${h(e.idea)}</blockquote>` : '<p class="nvx-falta">Todavía no ha escrito su mensaje.</p>'}<div class="nvx-pie"><small>${e.sobre ? `Sobre ${h(e.sobre)}, ` : ''}${cuando(e.pedido ?? e.creado)}${e.hecho ? `. Hecha por ${h(e.hecho_por)}` : ''}</small>${e.estado === 'nuevo' ? '' : `<button class="nvx-b ${verHechos ? '' : 'oro'}" data-a="hecha" data-v="${e.id}" data-h="${verHechos ? 0 : 1}">${verHechos ? 'Volver a por hacer' : 'Marcar como hecha'}</button>`}</div></article>`).join('')}</section>` }).join('')}</div>` : `<section class="nvx-caja nvx-vacio"><h2>${verHechos ? 'Aún no hay cartas hechas' : 'No hay encargos por hacer'}</h2><p>${verHechos ? 'Aquí quedarán las que marques como hechas.' : 'Cuando alguien gane una carta, su mensaje aparecerá aquí.'}</p></section>`}
+  <p class="nvx-nota">Haz la carta en la sección Cartas y luego márcala aquí. El jugador puede cambiar su mensaje hasta que la marques.</p>`
+  vestir()
+}
 
 // Páginas y menú -------------------------------------------------------------------------
-const pinta = () => { if (!pagina || !main.isConnected) return; pagina === 'mercado' ? pintaMercado() : pintaCasino(); vestir() }
-const ICONOS = { mercado: '<path d="M4 9h16l-1.200 11H5.200zM8 9V7a4 4 0 0 1 8 0v2"/><path d="m12.500 11.500-2.500 3h4l-2.500 3"/>', casino: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 3v4.500M12 16.500V21M3 12h4.500M16.500 12H21"/>' }
+const pinta = () => { if (!pagina || !main.isConnected) return; if (pagina === 'encargos') pintaEncargos(); else { pagina === 'mercado' ? pintaMercado() : pintaCasino(); obligar() } vestir() }
+const ICONOS = { encargos: '<path d="M4 13h4l2 3h4l2-3h4M4 13v6h16v-6L17 5H7z"/>', mercado: '<path d="M4 9h16l-1.200 11H5.200zM8 9V7a4 4 0 0 1 8 0v2"/><path d="m12.500 11.500-2.500 3h4l-2.500 3"/>', casino: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 3v4.500M12 16.500V21M3 12h4.500M16.500 12H21"/>' }
 function botones() {
-  const m = $('nav.menu'); if (!m || $('.nvx-nav', m)) return
+  const m = $('nav.menu'); if (!m) return
   let tras = m.firstElementChild
-  for (const [k, n] of [['mercado', 'Mercado'], ['casino', 'Casino']]) {
-    const b = document.createElement('button'); b.className = 'nvx-nav'; b.dataset.p = k
-    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[k]}</svg><span>${n}</span>`
-    b.onclick = () => { location.hash = k; scrollTo(0, 0) }
-    tras.after(b); tras = b
+  for (const [k, n] of [['mercado', 'Mercado'], ['casino', 'Casino'], ...(T?.admin ? [['encargos', 'Encargos']] : [])]) {
+    let b = $(`.nvx-nav[data-p=${k}]`, m)
+    if (!b) {
+      b = document.createElement('button'); b.className = 'nvx-nav'; b.dataset.p = k
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[k]}</svg><span>${n}</span>${k === 'encargos' ? `<em ${porHacer() ? '' : 'hidden'}>${porHacer()}</em>` : ''}`
+      b.onclick = () => { location.hash = k; scrollTo(0, 0) }
+      tras.after(b); marcar()
+    }
+    tras = b
   }
-  marcar()
+  if (!T?.admin) $('.nvx-nav[data-p=encargos]', m)?.remove()
 }
 const marcar = () => $$('.nvx-nav').forEach(b => b.dataset.p === pagina ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'))
 async function ir() {
-  const p = ['#mercado', '#casino'].includes(location.hash) ? location.hash.slice(1) : '', antes = pagina
+  const p = ['#mercado', '#casino', '#encargos'].includes(location.hash) ? location.hash.slice(1) : '', antes = pagina
   pagina = p; document.documentElement.classList.toggle('nvx-on', !!p); main.hidden = !p; marcar(); montar()
   // La web vuelve a leer el saldo al salir de aquí
   if (!p) { $('dialog.nvx-abrir[open]')?.close(); if (antes) document.dispatchEvent(new Event('visibilitychange')); return }
   if (!T) main.innerHTML = '<p class="nvx-espera" role="status">Abriendo…</p>'; else pinta()
+  if (pagina === 'encargos' && T?.admin) traerEncargos().then(pinta).catch(() => {})
   try { await cargar(); if (!girando && !ocupado) pinta() } catch (e) { console.error(e); if (!T) main.innerHTML = `<section class="nvx-caja nvx-vacio"><h2>No se ha podido abrir</h2><p>${h(e.message)}</p><button class="nvx-b oro" onclick="location.reload()">Volver a cargar</button></section>` }
 }
 function montar() { const c = $('.cabecera'); if (!c || main.previousElementSibling === c) return; const nueva = !main.isConnected; c.after(main); if (nueva && T) pinta() }
@@ -333,6 +375,7 @@ new MutationObserver(pronto).observe($('#root') ?? document.body, { childList: t
 addEventListener('hashchange', ir)
 addEventListener('storage', e => { if (e.key === SESION) { T = null; bj = undefined; J.olvidar(); ir() } })
 let quien = sesion()?.user?.id
-setInterval(() => { if (document.hidden) return; const q = sesion()?.user?.id; if (q !== quien) { quien = q; T = null; bj = undefined; J.olvidar(); mesa.clear(); pasos = []; if (pagina) ir() } }, 2000)
+setInterval(() => { if (document.hidden) return; const q = sesion()?.user?.id; if (q !== quien) { quien = q; T = null; encargos = null; botones(); if (q && !pagina) cargar().catch(() => {}); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; if (pagina) ir() } }, 2000)
 setInterval(() => { if (!document.hidden) { traerAuras(); if (pagina === 'casino' && juego === 'draft' && !ocupado) pintaDraft() } }, 15000)
-botones(); ir(); traerAuras()
+setInterval(() => { if (!document.hidden && T?.admin) traerEncargos().then(n => { if (pagina === 'encargos' && (n || !$('.nvx-enc'))) pintaEncargos() }).catch(() => {}) }, 30000)
+botones(); ir(); traerAuras(); if (sesion() && !pagina) cargar().catch(() => {})
