@@ -15,7 +15,7 @@ const F = {
   tienda: () => ({ ...base, invitado: true, saldo: E.saldo, puesta: E.puesta, vales: [], auras: base.auras.map(a => ({ ...a, tengo: E.mias.includes(a.id) })) }),
   reiniciar() { E = { saldo: 1000, mias: [], puesta: null, bj: null, pen: null, reg: null } },
   abrir_sobre({ p_sobre }) {
-    const s = base.sobres.find(x => x.id === p_sobre); cobrar(s.precio); let r = az(1000), k; for (k in s.prob) { if (r < s.prob[k]) break; r -= s.prob[k] }
+    const s = base.sobres.find(x => x.id === p_sobre); cobrar(s.precio); let r = az(Object.values(s.prob).reduce((a, b) => a + b, 0)), k; for (k in s.prob) { if (r < s.prob[k]) break; r -= s.prob[k] }
     if (k.startsWith('carta')) return { tipo: k, vale: 0, saldo: E.saldo }
     const g = base.auras.filter(a => a.rareza === k), a = g[az(g.length)], repetida = E.mias.includes(a.id), devuelto = repetida ? DEV[k] : 0; E.saldo += devuelto; if (!repetida) E.mias.push(a.id)
     return { tipo: 'aura', aura: a.id, nombre: a.nombre, rareza: k, repetida, devuelto, saldo: E.saldo }

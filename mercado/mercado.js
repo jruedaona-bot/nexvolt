@@ -1,8 +1,8 @@
 // Mercado, casino y auras de NexVolt. Pieza independiente: se carga con una línea en index.html y no toca el resto de la web.
 // El azar, los premios y el saldo los decide la base de datos; aquí solo se enseñan.
-import { crearJuegos } from './juegos.js?v=4'
-import { crearOnline } from './online.js?v=4'
-import { probar } from './prueba.js?v=4'
+import { crearJuegos } from './juegos.js?v=5'
+import { crearOnline } from './online.js?v=5'
+import { probar } from './prueba.js?v=5'
 
 const URL_BD = 'https://lulbkjulzflhzpacnqeq.supabase.co', CLAVE = 'sb_publishable_vrdb5jVM0AqKyUcB3EdDKA_IDhWXZWP', SESION = 'sb-lulbkjulzflhzpacnqeq-auth-token'
 const RAIZ = new URL('../', import.meta.url).href
@@ -64,7 +64,9 @@ addEventListener('click', e => { if (twitch !== false || sesion()) return; const
 const cabeza = (t, s) => `<header class="nvx-cab"><div><h1>${t}</h1><p>${s}</p></div><p class="nvx-saldo" aria-live="polite"><small>Tienes</small><b>${num(T.saldo)}</b> Voltios${T.yo ? '' : ' de prueba'}</p></header>`
 const invitado = () => `${T.yo ? '' : `<div class="nvx-invitado"><p><b>Estás probando.</b> Estos Voltios son de mentira y no se guardan en tu cuenta.</p><div class="nvx-fila"><button class="nvx-b" data-a="reiniciar">Volver a 1.000 V</button><button class="nvx-b oro" data-a="entrar">Entrar con Twitch</button></div></div>`}`
 const sobre = (s, extra = '') => `<span class="nvx-sobre s-${s.id}" ${extra}><span class="nvx-sobre-cara"><img src="${RAIZ}nv.webp" alt=""><b>${h(s.nombre)}</b></span></span>`
-const pct = n => (n / 10).toLocaleString('es') + ' %'
+// Las probabilidades de un sobre suman lo que sume su lista, sea 1.000 o 100.000
+const suma = p => Object.values(p).reduce((a, b) => a + b, 0)
+const pct = (n, p) => (n / suma(p) * 100).toLocaleString('es', { maximumFractionDigits: 3 }) + ' %'
 const ORDEN = ['casual', 'especial', 'super', 'legendario', 'mitico', 'carta', 'carta_fondo']
 function pintaMercado() {
   const mias = T.auras.filter(a => a.tengo).length
@@ -72,7 +74,7 @@ function pintaMercado() {
   <section class="nvx-sobres" aria-label="Sobres">${T.sobres.map(s => `<article class="nvx-tipo t-${s.id}">
     <button class="nvx-coger" data-a="abrir" data-s="${s.id}" aria-label="Abrir sobre ${h(s.nombre)} por ${s.precio} Voltios">${sobre(s)}</button>
     <button class="nvx-b oro" data-a="abrir" data-s="${s.id}">Abrir por ${num(s.precio)} V</button>
-    <ul>${ORDEN.filter(k => s.prob[k]).map(k => `<li class="r-${k}"><i></i>${RAREZAS[k]}<b>${pct(s.prob[k])}</b></li>`).join('')}</ul></article>`).join('')}</section>
+    <ul>${ORDEN.filter(k => s.prob[k]).map(k => `<li class="r-${k}"><i></i>${RAREZAS[k]}<b>${pct(s.prob[k], s.prob)}</b></li>`).join('')}</ul></article>`).join('')}</section>
   ${invitado()}${T.vales.length ? `<section class="nvx-caja" id="nvx-vales"><h2>Tus cartas exclusivas</h2>${T.vales.map(vale).join('')}</section>` : ''}
   ${T.admin && porHacer() ? `<button class="nvx-b nvx-aviso-admin" data-a="ir-enc">Tienes ${porHacer()} ${porHacer() === 1 ? 'carta por hacer' : 'cartas por hacer'}. Ver encargos</button>` : ''}
   <section class="nvx-caja"><h2>Tus auras <small>${mias} de ${T.auras.length}</small></h2>
