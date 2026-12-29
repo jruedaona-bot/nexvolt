@@ -54,6 +54,8 @@
 @media(hover:hover){.nvx-coger:hover .nvx-sobre{transform:translateY(-8px) rotate(-1.500deg)}}
 @media(min-width:1024px){.nvx-sobres{grid-auto-flow:row;grid-template-columns:repeat(5,minmax(0,1fr));margin:0;padding:10px 0;overflow:visible;gap:20px}}
 
+.nvx-tipo li b{white-space:nowrap;padding-left:6px}
+@media(min-width:1024px) and (max-width:1330px){.nvx-sobres{gap:12px}.nvx-coger{padding:0 6px}.nvx-coger .nvx-sobre b{font-size:14.500px}.nvx-tipo ul{padding:12px 9px;font-size:14px}.nvx-tipo li i:first-child{margin-right:7px}}
 /* Colección */
 .nvx-auras{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:8px}
 .nvx-auras button{display:grid;gap:3px;justify-items:center;align-content:center;min-height:78px;padding:10px 6px;border-radius:6px;border:1px solid #ffffff24;background:#060812;color:var(--gris);cursor:pointer;min-width:0;font-family:Saira}
