@@ -1,12 +1,14 @@
 // Mercado, casino y auras de NexVolt. Pieza independiente: se carga con una línea en index.html y no toca el resto de la web.
 // El azar, los premios y el saldo los decide la base de datos; aquí solo se enseñan.
-import { crearJuegos } from './juegos.js?v=7'
-import { crearOnline } from './online.js?v=7'
-import { probar } from './prueba.js?v=7'
-import { crearGente } from './gente.js?v=7'
+import { crearJuegos } from './juegos.js?v=8'
+import { crearOnline } from './online.js?v=8'
+import { probar } from './prueba.js?v=8'
+import { crearGente } from './gente.js?v=8'
 
 const URL_BD = 'https://lulbkjulzflhzpacnqeq.supabase.co', CLAVE = 'sb_publishable_vrdb5jVM0AqKyUcB3EdDKA_IDhWXZWP', SESION = 'sb-lulbkjulzflhzpacnqeq-auth-token'
 const RAIZ = new URL('../', import.meta.url).href
+// En /prueba todo es de mentira, aunque quien entre tenga la sesión abierta en la web real
+const PRUEBA = new URL('prueba/', RAIZ).pathname === location.pathname.replace(/index\.html$/, '')
 const quieto = matchMedia('(prefers-reduced-motion: reduce)')
 const $ = (s, d = document) => d.querySelector(s), $$ = (s, d = document) => [...d.querySelectorAll(s)]
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -14,7 +16,7 @@ const num = n => Number(n).toLocaleString('es', { useGrouping: 'always' })
 const espera = ms => new Promise(r => setTimeout(r, ms))
 
 // Conexión --------------------------------------------------------------------------
-const sesion = () => { try { return JSON.parse(localStorage.getItem(SESION)) } catch { return null } }
+const sesion = () => { if (PRUEBA) return null; try { return JSON.parse(localStorage.getItem(SESION)) } catch { return null } }
 async function pedir(f, args = {}) {
   // Sin cuenta se juega con Voltios de prueba
   if (!sesion()) { const v = await probar(f, args, real); if (v !== undefined) return v }
@@ -49,8 +51,8 @@ async function hacer(f) {
   ocupado = true; main.classList.add('ocupado')
   try { return await f() } catch (e) { avisar(e.message); cargar().catch(() => {}) } finally { ocupado = false; main.classList.remove('ocupado') }
 }
-async function cargar() { const t = await pedir('tienda'); T = t; ponSaldo(t.saldo); botones(); if (t.admin && !encargos) traerEncargos().then(() => { if (pagina && pagina !== 'casino') pinta() }).catch(() => {}); return t }
-const nombre = () => T?.yo ?? 'tu_nombre'
+async function cargar() { const t = await pedir('tienda'); T = t; if (PRUEBA && auras.ttl_mongraal !== (t.puesta ?? undefined)) traerAuras(); ponSaldo(t.saldo); botones(); if (t.admin && !encargos) traerEncargos().then(() => { if (pagina && pagina !== 'casino') pinta() }).catch(() => {}); return t }
+const nombre = () => T?.yo ?? (PRUEBA ? 'ttl_mongraal' : 'tu_nombre')
 const conAura = (id, t = nombre()) => `<span class="nvx-nombre" data-aura="${id}">${h(t)}</span>`
 const puede = () => T?.yo || T?.invitado
 // Si la entrada con Twitch no está activada en el servidor, se avisa en vez de acabar en una página de error
@@ -58,7 +60,7 @@ let twitch = null
 const mirarTwitch = () => fetch(`${URL_BD}/auth/v1/settings`, { headers: { apikey: CLAVE } }).then(r => r.json()).then(d => { twitch = d.external?.twitch }).catch(() => {})
 if (!sesion()) mirarTwitch()
 const CERRADO = 'La entrada con Twitch aún no está activada. Mientras tanto, prueba el casino sin cuenta.'
-const entrar = () => { if (twitch === false) return avisar(CERRADO); const b = $('.mandos .corte-morado'); b ? b.click() : avisar('Pulsa Entrar, arriba a la derecha.') }
+const entrar = () => { if (PRUEBA) { location.href = RAIZ + '#' + (pagina || 'mercado'); return } if (twitch === false) return avisar(CERRADO); const b = $('.mandos .corte-morado'); b ? b.click() : avisar('Pulsa Entrar, arriba a la derecha.') }
 addEventListener('click', e => { if (twitch !== false || sesion()) return; const b = e.target.closest?.('button'); if (b && !b.closest('#nvx') && /^Entrar( con Twitch|$)/.test(b.textContent.trim())) { e.preventDefault(); e.stopPropagation(); avisar(CERRADO); mirarTwitch() } }, true)
 
 // Mercado -----------------------------------------------------------------------------
@@ -312,7 +314,7 @@ const ACCIONES = {
   'ir-enc': () => { location.hash = 'encargos'; scrollTo(0, 0) },
   ...J.acciones, ...ON.acciones, ...G.acciones, entrar, reiniciar: () => hacer(async () => { await pedir('reiniciar'); bj = undefined; J.olvidar(); mesa.clear(); pasos = []; await cargar(); pinta() }), abrir: b => abrirSobre(b.dataset.s), aura: b => ponerAura(b.dataset.id), cerrar: () => $('dialog.nvx-abrir').close(),
   hecha: b => hacer(async () => { await pedir('marcar_encargo', { p_vale: +b.dataset.v, p_hecho: b.dataset.h === '1' }); await traerEncargos(); pintaEncargos() }), 'ver-enc': b => { verHechos = b.dataset.h === '1'; pintaEncargos() },
-  juego: b => { if (girando || ocupado) return; allin = false; if (!VALORES.includes(ficha)) ficha = 25; juego = b.dataset.j; pintaCasino(); vestir(); scrollTo(0, 0) },
+  juego: b => { if (girando || ocupado) return; if (PRUEBA && b.dataset.j === 'draft') { location.hash = 'en-vivo'; return } allin = false; if (!VALORES.includes(ficha)) ficha = 25; juego = b.dataset.j; pintaCasino(); vestir(); scrollTo(0, 0) },
   allin: () => {
     if (!puede()) return entrar()
     if (juego !== 'draft' && T.saldo < 10 && juego !== 'ruleta' || T.saldo < 1) return avisar('No te quedan Voltios para apostar.')
@@ -402,7 +404,7 @@ function vestir() {
   }
 }
 const pronto = () => { if (!quieroVestir) quieroVestir = setTimeout(() => { quieroVestir = 0; montar(); botones(); vestir() }, 60) }
-const traerAuras = () => pedir('auras').then(a => { auras = a ?? {}; vestir() }).catch(() => {})
+const traerAuras = () => pedir('auras').then(a => { auras = a ?? {}; if (PRUEBA) { delete auras.ttl_mongraal; if (T?.puesta) auras.ttl_mongraal = T.puesta } vestir() }).catch(() => {})
 new MutationObserver(pronto).observe($('#root') ?? document.body, { childList: true, subtree: true, characterData: true })
 addEventListener('hashchange', ir)
 addEventListener('storage', e => { if (e.key === SESION) { T = null; bj = undefined; J.olvidar(); ON.olvidar(); G.olvidar(); ir() } })

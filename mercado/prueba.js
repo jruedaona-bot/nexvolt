@@ -1,9 +1,10 @@
 // Modo sin cuenta: se juega con Voltios de prueba que solo viven en este navegador. Mismas reglas que la base de datos.
 const az = n => { const t = 4294967296 - 4294967296 % n, u = new Uint32Array(1); do crypto.getRandomValues(u); while (u[0] >= t); return u[0] % n }
 const DEV = { casual: 25, especial: 60, super: 150, legendario: 375, mitico: 1000 }, ROJ = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36])
+const LLAVE = /\/prueba\/(index\.html)?$/.test(location.pathname) ? 'nvx-prueba-draft' : 'nvx-prueba' // la página de prueba no mezcla sus cosas con las de la web
 let E = { saldo: 1000, mias: [], puesta: null, bj: null, pen: null, reg: null }, base = null
-try { E = { ...E, ...JSON.parse(localStorage.getItem('nvx-prueba')) } } catch { /* sin memoria: se empieza de cero */ }
-const guardar = () => { try { localStorage.setItem('nvx-prueba', JSON.stringify(E)) } catch { /* igual */ } }
+try { E = { ...E, ...JSON.parse(localStorage.getItem(LLAVE)) } } catch { /* sin memoria: se empieza de cero */ }
+const guardar = () => { try { localStorage.setItem(LLAVE, JSON.stringify(E)) } catch { /* igual */ } }
 const cobrar = n => { if (E.saldo < n) throw Error('No tienes suficientes Voltios.'); E.saldo -= n }
 const apostar = n => { if (!(n >= 10 && n <= 1000000)) throw Error('Apuesta 10 Voltios como mínimo.'); cobrar(n) }
 const pts = m => { let s = 0, a = 0; for (const c of m) { const v = c.slice(0, -1); if (v === 'A') { a = 1; s++ } else s += /^(10|J|Q|K)$/.test(v) ? 10 : +v } return a && s + 10 <= 21 ? s + 10 : s }
@@ -61,5 +62,7 @@ const F = {
 export async function probar(f, a, real) {
   if (!F[f]) return undefined
   base ??= await real('tienda')
-  const r = F[f](a); guardar(); return structuredClone(r)
+  const nx = window.nvxPrueba; if (nx) E.saldo = nx.saldo() // mismo saldo que en el draft de prueba
+  let r; try { r = F[f](a) } finally { if (nx) nx.poner(E.saldo) }
+  guardar(); return structuredClone(r) ?? null // undefined haría la consulta de verdad
 }
