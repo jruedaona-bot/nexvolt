@@ -38,21 +38,24 @@ export function crearJuegos({ $, $$, num, pedir, hacer, espera, quieto, ponSaldo
   }
   const anim = (e, k, o) => e?.animate(k, { fill: 'forwards', ...o }).finished.catch(() => {})
   const recolocar = () => $$('.nvx-balon,.nvx-cuerpo,.nvx-port,.nvx-som').forEach(e => e.getAnimations().forEach(a => a.cancel()))
+  // El balón y el portero de un penalti; se usa también en las salas online
+  async function tiro(a, po, gol) {
+    if (quieto.matches || !$('.nvx-balon')) return
+    const x = [-165, 0, 165][a], arriba = Math.random() < .5 ? -78 : -20, dur = 620, lado = po - 1
+    anim($('.nvx-cuerpo'), [{ transform: 'none' }, { transform: 'translateY(9px)', offset: .3 }, lado ? { transform: `translate(${lado * 128}px,${gol ? 14 : 2}px) rotate(${lado * 68}deg)` } : { transform: 'translateY(-20px)' }], { duration: dur, easing: 'ease-out' })
+    anim($('.nvx-som'), [{ transform: 'none' }, { transform: `translateX(${lado * 120}px)` }], { duration: dur })
+    const bx = gol ? x + (a - 1) * 28 : x * .95, by = gol ? -200 + arriba * .6 : -202
+    await Promise.race([anim($('.nvx-balon'), [{ transform: 'none' }, { transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }], { duration: dur - 90, easing: 'cubic-bezier(.2,.6,.5,1)' }), espera(900)])
+    if (gol) { anim($('.nvx-red'), [{ transform: 'none' }, { transform: 'translateY(-4px) scale(1.012)' }, { transform: 'none' }], { duration: 300, fill: 'none' }); anim($('.nvx-balon'), [{ transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }, { transform: `translate(${bx}px,-112px) scale(.62) rotate(600deg)` }], { duration: 420, easing: 'ease-in' }) }
+    else anim($('.nvx-balon'), [{ transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }, { transform: `translate(${bx * 1.25}px,-40px) scale(.85) rotate(200deg)` }], { duration: 520, easing: 'ease-out' })
+  }
   const penalti = (accion, extra = {}) => puede() ? hacer(async () => {
     if (accion === 'tirar' && (!pen || pen.fin)) return
     const r = await pedir('penaltis', { p_accion: accion, ...extra })
     if (accion === 'tirar') {
       ultLado = extra.p_lado; pon('penaltis', ''); dicho('Tira…'); $('.nvx-penal')?.classList.remove('viva')
-      const px = [-165, 0, 165], gol = r.fin !== 'parado', x = px[ultLado], arriba = gol && ultLado !== r.portero && (r.goles + ultLado) % 2 ? -78 : -20
-      if (!quieto.matches && $('.nvx-penal')) {
-        const dur = 620, lado = r.portero - 1
-        anim($('.nvx-cuerpo'), [{ transform: 'none' }, { transform: 'translateY(9px)', offset: .3 }, lado ? { transform: `translate(${lado * 128}px,${gol ? 14 : 2}px) rotate(${lado * 68}deg)` } : { transform: 'translateY(-20px)' }], { duration: dur, easing: 'ease-out' })
-        anim($('.nvx-som'), [{ transform: 'none' }, { transform: `translateX(${lado * 120}px)` }], { duration: dur })
-        const bx = gol ? x + (ultLado - 1) * 28 : x * .95, by = gol ? -200 + arriba * .6 : -202
-        await anim($('.nvx-balon'), [{ transform: 'none' }, { transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }], { duration: dur - 90, easing: 'cubic-bezier(.2,.6,.5,1)' })
-        if (gol) { anim($('.nvx-red'), [{ transform: 'none' }, { transform: 'translateY(-4px) scale(1.012)' }, { transform: 'none' }], { duration: 300, fill: 'none' }); anim($('.nvx-balon'), [{ transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }, { transform: `translate(${bx}px,-112px) scale(.62) rotate(600deg)` }], { duration: 420, easing: 'ease-in' }) }
-        else anim($('.nvx-balon'), [{ transform: `translate(${bx}px,${by}px) scale(.62) rotate(540deg)` }, { transform: `translate(${bx * 1.25}px,-40px) scale(.85) rotate(200deg)` }], { duration: 520, easing: 'ease-out' })
-      }
+      const gol = r.fin !== 'parado'
+      await tiro(ultLado, r.portero, gol)
       dicho(gol ? '<b class="bien">¡Gol!</b>' : '<b>¡Parado!</b>'); await espera(quieto.matches ? 300 : 950)
     }
     pen = r; ponSaldo(r.saldo)
@@ -123,7 +126,20 @@ export function crearJuegos({ $, $$, num, pedir, hacer, espera, quieto, ponSaldo
   }) : entrar()
 
   const mandos = { penaltis: mandosPen, regates: mandosReg, tragaperras: () => pon('tragaperras', barra('tragaperras', 'Jugar', 'slot')), plinko: () => pon('plinko', barra('plinko', 'Soltar', 'plinko')) }
+  const hierba = '<rect y="92" width="200" height="38" fill="#0f7a41"/>', porte = '<path d="M30 94V22H170V94" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="M44 25V92M58 25V92M72 25V92M86 25V92M100 25V92M114 25V92M128 25V92M142 25V92M156 25V92M33 38H167M33 52H167M33 66H167M33 80H167" stroke="#dfe8ff" opacity=".4"/>'
+  const muñeco = (x, y, c, e = 1) => `<g transform="translate(${x} ${y}) scale(${e})"><circle cy="-30" r="8" fill="#c08458"/><path d="M-8-30a8 8 0 0 1 16 0Q0-36-8-30z" fill="#1a120e"/><path d="M-12-19Q0-25 12-19L10 8H-10z" fill="${c}"/><path d="M-6 8-8 26M6 8 8 26" stroke="#0d1430" stroke-width="7" stroke-linecap="round"/></g>`
+  const lam = x => `<svg viewBox="0 0 200 130" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${x}</svg>`
+  const arte = {
+    penaltis: lam(`${hierba}${porte}<g transform="translate(100 62) scale(.480)">${portero}</g><g transform="translate(100 114) scale(.700)">${balon}</g>`),
+    duelo: lam(`${hierba}${porte}${muñeco(62, 90, '#2f7dff', 1.250)}${muñeco(138, 90, '#d3182f', 1.250)}<g transform="translate(100 110) scale(.750)">${balon}</g>`),
+    equipo: lam(`${hierba}${porte}${muñeco(48, 90, '#e9bf62', 1.050)}${muñeco(82, 94, '#e9bf62', 1.200)}${muñeco(118, 94, '#e9bf62', 1.200)}${muñeco(152, 90, '#e9bf62', 1.050)}<g transform="translate(100 118) scale(.550)">${balon}</g>`),
+    regates: lam(Array.from({ length: 12 }, (_, i) => { const x = 34 + i % 4 * 34, y = 12 + Math.floor(i / 4) * 36; return `<rect x="${x}" y="${y}" width="30" height="32" rx="4" fill="${[1, 6].includes(i) ? '#0c5a31' : i === 9 ? '#5a0d18' : '#2456c4'}" stroke="#ffffff66"/>${[1, 6].includes(i) ? `<g transform="translate(${x + 15} ${y + 16}) scale(.700)">${balon}</g>` : i === 9 ? muñeco(x + 15, y + 19, '#d3182f', .45) : ''}` }).join('')),
+    tragaperras: lam(['copa', 'rayo', 'corona'].map((k, i) => `<rect x="${22 + i * 54}" y="34" width="48" height="60" rx="6" fill="#eef1fb"/><svg x="${26 + i * 54}" y="44" width="40" height="40" viewBox="0 0 64 64">${SIM[k][2]}</svg>`).join('') + '<rect x="14" y="26" width="172" height="76" rx="10" fill="none" stroke="#e2b04f" stroke-width="5"/>'),
+    plinko: lam(Array.from({ length: 5 }, (_, f) => Array.from({ length: f + 3 }, (_, i) => `<circle cx="${100 + (i - (f + 2) / 2) * 22}" cy="${20 + f * 20}" r="3.500" fill="#ffe9ad"/>`).join('')).join('') + `<g transform="translate(111 50) scale(.600)">${balon}</g><path d="M22 118h26v-8H22zM152 118h26v-8h-26z" fill="#b3121f"/><path d="M54 118h26v-8H54zM120 118h26v-8h-26z" fill="#8a5a10"/><path d="M86 118h28v-8H86z" fill="#22305c"/>`),
+    draft: lam('<path d="M72 26 40 44l12 26 12-5v50h72V65l12 5 12-26-32-18a28 20 0 0 1-56 0z" fill="#2f7dff" stroke="#e9bf62" stroke-width="4" stroke-linejoin="round"/><path d="M106 60 88 86h11l-5 20 20-28h-12z" fill="#ffe9ad"/>'),
+  }
   return {
+    campo, tiro, recolocar, arte,
     pinta: { penaltis: pintaPenaltis, regates: pintaRegates, tragaperras: pintaTragaperras, plinko: pintaPlinko }, apuestas, mandos,
     olvidar() { pen = undefined; reg = undefined },
     acciones: {
